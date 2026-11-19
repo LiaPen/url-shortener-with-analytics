@@ -56,16 +56,35 @@ restart.** `/reset` empties the map and sets `nextID` back to 1.
 Also: the words `health`, `version`, `reset` and `links` are reserved and
 refused as codes, because the router would never send them to the redirect.
 
+## Persistence: the plan
+
+Links must survive a container restart. Decided, not yet built:
+
+- **An append-only log file**, one JSON object per line, one line per event:
+  `create`, `delete`, `visit`, `reset`. At startup the store reads the file
+  from the top and replays every event, which rebuilds the map, the visit
+  counts and `nextID`.
+- **Where:** `/data/links.jsonl` inside the container, path overridable with
+  the `DATA_FILE` environment variable (tests use a temporary directory). The
+  Dockerfile has to create `/data` owned by the non-root user.
+- **When a click is written:** in the redirect path, appended to the file
+  before the `302` is sent, still under the store's lock. No `fsync` per
+  click: the line reaches the operating system, so it survives the *process*
+  dying, but a power cut can lose the last few clicks. That is the trade I
+  accept; an `fsync` on every redirect would put a disk flush in somebody
+  else's page load.
+- **Rejected:** SQLite, which is safer and supports queries but needs a cgo
+  or third-party driver for a map that fits in memory anyway; and rewriting
+  one JSON file of all links on every change, which is simple but makes each
+  redirect cost proportional to the number of links.
+- **Known cost:** the log only grows, because every visit adds a line.
+  Compacting it (rewriting the current state as a fresh file) is left for
+  later; I will note in the report when it would become necessary.
+
 ## What is not built yet
 
-- **Persistence.** Links must survive a container restart; today they do not.
-  Plan: an append-only file (one JSON line per create/delete) replayed at
-  startup, or SQLite. Undecided, and it decides how visits are stored.
-- **Durable visit counts.** Linked to the above: whether every click is
-  written to disk before the redirect (correct, slower) or batched in the
-  background (fast, loses the last few seconds on a crash).
-- **Deleted vs never-created codes.** A deleted code currently answers `404`
-  like an unknown one; I have not decided whether it should stay reserved
-  (or answer 410) so it cannot be reused for a different URL.
-- **Load measurement.** I have not measured redirect latency yet, so I cannot
-  yet say with evidence which part I would optimise first.
+- **Persistence** as planned above.
+- **Deleted vs never-created codes.** A deleted code answers `404` like an
+  unknown one; undecided whether it should stay reserved (or answer `410`)
+  so it cannot be reused for a different URL.
+- **Load measurement.** Redirect latency has not been measured yet.
