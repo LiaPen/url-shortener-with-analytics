@@ -10,6 +10,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"math/big"
+	"os"
 	"sort"
 	"sync"
 	"time"
@@ -43,14 +44,18 @@ type Link struct {
 	LastVisitAt *time.Time // nil until the first redirect is served
 }
 
-// Store is an in-memory, concurrency-safe set of links.
+// Store is a concurrency-safe set of links, held in memory. A store made by
+// Open also writes every change to a log file (see persist.go); one made by
+// NewStore keeps nothing on disk.
 type Store struct {
 	mu     sync.Mutex
 	byCode map[string]*Link
 	nextID int64
 	now    func() time.Time // replaceable in tests
+	file   *os.File         // nil for an in-memory store
 }
 
+// NewStore returns an empty store that keeps nothing on disk.
 func NewStore() *Store {
 	return &Store{byCode: make(map[string]*Link), nextID: 1, now: time.Now}
 }
@@ -85,6 +90,9 @@ func (s *Store) Create(rawURL, code string) (Link, error) {
 		URL:       rawURL,
 		CreatedAt: s.now().UTC(),
 	}
+	if err := s.appendLocked(event{Op: "create", ID: l.ID, Code: code, URL: rawURL, At: l.CreatedAt}); err != nil {
+		return Link{}, err
+	}
 	s.nextID++
 	s.byCode[code] = l
 	return *l, nil
@@ -100,6 +108,9 @@ func (s *Store) Resolve(code string) (string, error) {
 		return "", ErrNotFound
 	}
 	t := s.now().UTC()
+	if err := s.appendLocked(event{Op: "visit", Code: code, At: t}); err != nil {
+		return "", err
+	}
 	l.Visits++
 	l.LastVisitAt = &t
 	return l.URL, nil
@@ -140,16 +151,23 @@ func (s *Store) Delete(code string) error {
 	if _, ok := s.byCode[code]; !ok {
 		return ErrNotFound
 	}
+	if err := s.appendLocked(event{Op: "delete", Code: code, At: s.now().UTC()}); err != nil {
+		return err
+	}
 	delete(s.byCode, code)
 	return nil
 }
 
-// Reset discards every link and restarts id numbering at 1.
-func (s *Store) Reset() {
+// Reset discards every link, on disk too, and restarts id numbering at 1.
+func (s *Store) Reset() error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := s.truncateLocked(); err != nil {
+		return err
+	}
 	s.byCode = make(map[string]*Link)
 	s.nextID = 1
+	return nil
 }
 
 // takenLocked reports whether code is unavailable. Reserved words count as

@@ -75,7 +75,10 @@ func (s *server) identity(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *server) reset(w http.ResponseWriter, r *http.Request) {
-	s.store.Reset()
+	if err := s.store.Reset(); err != nil {
+		writeStoreError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

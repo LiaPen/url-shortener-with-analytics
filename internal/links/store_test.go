@@ -163,7 +163,9 @@ func TestDeleteAndReset(t *testing.T) {
 	}
 
 	s.Create("https://go.dev", "one1")
-	s.Reset()
+	if err := s.Reset(); err != nil {
+		t.Fatal(err)
+	}
 	l, _ := s.Create("https://go.dev", "two2")
 	if l.ID != 1 {
 		t.Errorf("after reset first id = %d, want 1", l.ID)
