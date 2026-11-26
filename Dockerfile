@@ -41,6 +41,11 @@ LABEL org.opencontainers.image.title="URL Shortener with Analytics" \
 # should not have it.
 RUN adduser -D -u 10001 app
 
+# Links are persisted in an append-only log under /data. The directory belongs
+# to the unprivileged user, otherwise the service could not write to it.
+RUN mkdir /data && chown app /data
+ENV DATA_FILE=/data/links.jsonl
+
 COPY --from=build /app /usr/local/bin/app
 USER app
 

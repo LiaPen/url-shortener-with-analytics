@@ -8,3 +8,6 @@ coverage/
 .env
 *.pem
 *.key
+
+# Local data file written by go run (see DATA_FILE in cmd/app/main.go).
+data/

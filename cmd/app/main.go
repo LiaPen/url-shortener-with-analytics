@@ -43,7 +43,20 @@ func run() error {
 
 	// All routes, the four contract ones and the project's own, live in
 	// internal/api; main only wires the pieces together and runs the server.
-	store := links.NewStore()
+	// Links are kept in an append-only log so they survive a restart. The
+	// Dockerfile sets DATA_FILE to /data/links.jsonl; locally the default is a
+	// data/ folder next to where the program runs (ignored by git).
+	dataFile := os.Getenv("DATA_FILE")
+	if dataFile == "" {
+		dataFile = "data/links.jsonl"
+	}
+	store, err := links.Open(dataFile)
+	if err != nil {
+		return err
+	}
+	defer store.Close()
+	log.Info("data loaded", "file", dataFile, "links", len(store.List()))
+
 	handler := api.New(store, started)
 
 	srv := &http.Server{

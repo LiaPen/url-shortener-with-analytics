@@ -61,7 +61,7 @@ refused as codes, because the router would never send them to the redirect.
 Links must survive a container restart. Decided, not yet built:
 
 - **An append-only log file**, one JSON object per line, one line per event:
-  `create`, `delete`, `visit`, `reset`. At startup the store reads the file
+    `create`, `delete`, `visit`; `/reset` empties the file. At startup the store reads the file
   from the top and replays every event, which rebuilds the map, the visit
   counts and `nextID`.
 - **Where:** `/data/links.jsonl` inside the container, path overridable with
