@@ -139,14 +139,36 @@ func TestGeneratedCodeAndList(t *testing.T) {
 	}
 }
 
-func TestDelete(t *testing.T) {
+// A deleted code behaves like one that was never created (404 everywhere),
+// and it is free again: creating it anew gives a fresh link with no visits.
+// This is a decision, see "Three decisions" in docs/architecture.md.
+func TestDeletedCodeIsGoneAndReusable(t *testing.T) {
 	h := newTestServer()
 	do(t, h, "POST", "/links", `{"url":"https://go.dev","code":"gone"}`)
+	do(t, h, "GET", "/gone", "") // one visit on the old link
+
 	if w := do(t, h, "DELETE", "/links/gone", ""); w.Code != http.StatusNoContent {
-		t.Errorf("delete: %d", w.Code)
+		t.Errorf("delete: %d, want 204", w.Code)
 	}
 	if w := do(t, h, "GET", "/gone", ""); w.Code != http.StatusNotFound {
 		t.Errorf("redirect after delete: %d, want 404", w.Code)
+	}
+	if w := do(t, h, "GET", "/links/gone/stats", ""); w.Code != http.StatusNotFound {
+		t.Errorf("stats after delete: %d, want 404", w.Code)
+	}
+
+	w := do(t, h, "POST", "/links", `{"url":"https://example.org","code":"gone"}`)
+	if w.Code != http.StatusCreated {
+		t.Fatalf("re-create deleted code: %d, want 201", w.Code)
+	}
+	var l struct{ ID int64 }
+	decode(t, w, &l)
+	if l.ID != 2 {
+		t.Errorf("re-created link id = %d, want 2 (ids are never reused)", l.ID)
+	}
+	w = do(t, h, "GET", "/links/gone/stats", "")
+	if !strings.Contains(w.Body.String(), `"visits":0`) {
+		t.Errorf("re-created link inherited old visits: %s", w.Body)
 	}
 }
 
