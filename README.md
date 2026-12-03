@@ -20,8 +20,12 @@ Codes are 4 to 10 characters from `A-Z a-z 0-9 - _`; when you do not choose
 one, the service generates one of 7 characters. A code that is already taken
 is refused with `409`, also when two requests for it arrive at the same time.
 
-**Current state:** all routes work, with links kept in memory. Links do not
-survive a restart yet; that is the next step (see `docs/architecture.md`).
+Links and their visit counts are written to a data file as they change, so
+they survive a restart. A deleted code answers `404` and can be created again.
+
+**Current state:** every route in the project description works and is
+covered by tests. Not done: compacting the data file, and measuring load
+(see `docs/architecture.md`).
 
 ## How to run it
 
@@ -29,7 +33,23 @@ survive a restart yet; that is the next step (see `docs/architecture.md`).
 docker run --rm -p 8080:8080 ghcr.io/liapen/url-shortener-with-analytics:latest
 ```
 
-Without Docker (Go 1.27):
+With `--rm` the container, and the data inside it, is deleted when it stops.
+To keep the links across restarts, give the container a name and no `--rm`:
+
+```
+docker run -d --name urls -p 8080:8080 ghcr.io/liapen/url-shortener-with-analytics:latest
+docker restart urls      # links are still there afterwards
+docker rm -f urls        # removes the container and its data
+```
+
+or keep the data in a named volume, which survives even removing the container:
+
+```
+docker run --rm -p 8080:8080 -v urls-data:/data ghcr.io/liapen/url-shortener-with-analytics:latest
+```
+
+Without Docker (Go 1.27). The data goes to `data/links.jsonl`; set `DATA_FILE`
+to use another path.
 
 ```
 go run ./cmd/app
