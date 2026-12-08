@@ -15,7 +15,7 @@ import (
 // Set by the linker via -ldflags in the Dockerfile; see the ARG lines there.
 var (
 	App     = "url-shortener"
-	Version = "0.0.0-dev"
+	Version = "0.1.0"
 	Commit  = ""
 	BuiltAt = ""
 )
