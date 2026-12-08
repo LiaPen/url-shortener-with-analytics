@@ -187,3 +187,29 @@ func TestContractRoutes(t *testing.T) {
 		t.Errorf("version: %d %s", w.Code, w.Body)
 	}
 }
+
+
+// GET /links is newest first, ties broken by ascending id. created_at carries
+// fractional seconds, so links made within the same second still show
+// different, decreasing timestamps and the order agrees with what is printed.
+func TestListNewestFirstMatchesCreatedAt(t *testing.T) {
+	h := newTestServer()
+	for _, c := range []string{"first", "second", "third"} {
+		do(t, h, "POST", "/links", `{"url":"https://go.dev","code":"`+c+`"}`)
+	}
+	var all []struct {
+		ID        int64  `json:"id"`
+		CreatedAt string `json:"created_at"`
+	}
+	decode(t, do(t, h, "GET", "/links", ""), &all)
+	if len(all) != 3 || all[0].ID != 3 || all[1].ID != 2 || all[2].ID != 1 {
+		t.Fatalf("order = %+v, want ids 3, 2, 1", all)
+	}
+	for i := 1; i < len(all); i++ {
+		prev, err1 := time.Parse(time.RFC3339Nano, all[i-1].CreatedAt)
+		cur, err2 := time.Parse(time.RFC3339Nano, all[i].CreatedAt)
+		if err1 != nil || err2 != nil || !prev.After(cur) {
+			t.Errorf("created_at not strictly decreasing: %q then %q", all[i-1].CreatedAt, all[i].CreatedAt)
+		}
+	}
+}

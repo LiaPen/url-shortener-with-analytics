@@ -103,7 +103,7 @@ type statsResponse struct {
 }
 
 func toLinkResponse(l links.Link) linkResponse {
-	return linkResponse{ID: l.ID, Code: l.Code, URL: l.URL, CreatedAt: l.CreatedAt.Format(time.RFC3339)}
+	return linkResponse{ID: l.ID, Code: l.Code, URL: l.URL, CreatedAt: l.CreatedAt.Format(time.RFC3339Nano)}
 }
 
 func (s *server) createLink(w http.ResponseWriter, r *http.Request) {
@@ -138,7 +138,7 @@ func (s *server) stats(w http.ResponseWriter, r *http.Request) {
 	}
 	resp := statsResponse{Code: l.Code, Visits: l.Visits}
 	if l.LastVisitAt != nil {
-		v := l.LastVisitAt.Format(time.RFC3339)
+		v := l.LastVisitAt.Format(time.RFC3339Nano)
 		resp.LastVisitAt = &v
 	}
 	writeJSON(w, http.StatusOK, resp)
